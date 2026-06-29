@@ -1,0 +1,1695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>So You Want to Run a Race</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    /* Phosphor screen palette + ZX Spectrum brights */
+    --screen: #0a1410;          /* deep green-black CRT */
+    --screen-dark: #06100c;
+    --border-band: #2b6e4a;     /* the coloured "border" around the screen */
+    --green: #4ef08a;           /* primary phosphor green */
+    --green-dim: #2f9d63;
+    --amber: #ffd24a;           /* Spectrum yellow / amber accents */
+    --cyan: #4be3e6;
+    --cyan2: #46d6e0;
+    --magenta: #ff5bb0;
+    --paper: #d8ffe6;           /* near-white text */
+    --ink: #06100c;             /* for inverse-video */
+    --font-pixel: 'Press Start 2P', monospace;
+    --font-term: 'VT323', 'Courier New', monospace;
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    background:
+      radial-gradient(ellipse at 50% 40%, #0c1a14 0%, #05100b 70%, #030806 100%);
+    color: var(--green);
+    font-family: var(--font-term);
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 1.5rem 1rem 4rem;
+  }
+
+  /* The coloured Spectrum border band wrapping the whole screen */
+  #game {
+    max-width: 720px;
+    width: 100%;
+    background: var(--border-band);
+    padding: 14px;
+    border-radius: 4px;
+    box-shadow:
+      0 0 0 3px #173b27,
+      0 0 40px rgba(78,240,138,0.12),
+      0 18px 60px rgba(0,0,0,0.6);
+    position: relative;
+  }
+
+  /* The inner CRT screen */
+  #screen {
+    background: var(--screen);
+    border: 2px solid #0e2419;
+    padding: 1.5rem 1.6rem 1.8rem;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* Scanline + glow overlay */
+  #screen::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0,0,0,0) 0px,
+      rgba(0,0,0,0) 2px,
+      rgba(0,0,0,0.16) 3px,
+      rgba(0,0,0,0.16) 4px
+    );
+    z-index: 5;
+    mix-blend-mode: multiply;
+  }
+  #screen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 50%, rgba(78,240,138,0.05) 0%, rgba(0,0,0,0.25) 100%);
+    z-index: 6;
+  }
+
+  /* keep real content above the overlays */
+  header, .stat-bar, #output, #narrator, #choices, #dnf-cabinet, #perk-cabinet, footer {
+    position: relative;
+    z-index: 7;
+  }
+
+  /* ---- HEADER / TITLE BANNER ---- */
+  header {
+    margin-bottom: 1.25rem;
+    text-align: center;
+  }
+  header h1 {
+    font-family: var(--font-pixel);
+    font-size: 15px;
+    line-height: 1.7;
+    font-weight: 400;
+    color: var(--amber);
+    text-shadow: 0 0 8px rgba(255,210,74,0.4), 2px 2px 0 #5a3d00;
+    letter-spacing: 0;
+    margin: 0.2rem auto 0.7rem;
+    max-width: 90%;
+  }
+  header p {
+    font-family: var(--font-term);
+    font-size: 18px;
+    color: var(--green-dim);
+    letter-spacing: 0.5px;
+    border-top: 2px dashed var(--border-band);
+    border-bottom: 2px dashed var(--border-band);
+    padding: 0.35rem 0;
+  }
+
+  /* ---- STAT PANEL (instrument readout) ---- */
+  .stat-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    padding: 0.6rem 0.8rem;
+    margin-bottom: 0.5rem;
+    border: 2px solid var(--border-band);
+    background: var(--screen-dark);
+    font-family: var(--font-term);
+    font-size: 18px;
+    letter-spacing: 0.5px;
+    color: var(--green-dim);
+    text-transform: uppercase;
+  }
+  .stat { white-space: nowrap; }
+  .stat span {
+    color: var(--amber);
+    margin-left: 5px;
+  }
+
+  /* ---- MAIN TEXT OUTPUT ---- */
+  #output {
+    font-family: var(--font-term);
+    font-size: 21px;
+    line-height: 1.5;
+    color: var(--paper);
+    text-shadow: 0 0 6px rgba(78,240,138,0.25);
+    min-height: 180px;
+    margin: 1.2rem 0;
+    white-space: pre-wrap;
+  }
+
+  /* blinking terminal cursor at the tail of text */
+  #output::after {
+    content: "█";
+    color: var(--green);
+    animation: blink 1.1s steps(1) infinite;
+    margin-left: 1px;
+  }
+  @keyframes blink { 0%,50% { opacity: 1; } 50.01%,100% { opacity: 0; } }
+
+  /* ---- NARRATOR ASIDE ---- */
+  #narrator {
+    font-family: var(--font-term);
+    font-size: 18px;
+    color: var(--cyan2);
+    line-height: 1.45;
+    margin: 0.5rem 0 0.2rem;
+    padding: 0.4rem 0.7rem;
+    border-left: 4px solid var(--magenta);
+    background: rgba(255,91,176,0.06);
+  }
+  #narrator::before {
+    content: "▶ ";
+    color: var(--magenta);
+  }
+
+  /* ---- CHOICES (menu selector) ---- */
+  #choices {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 1.25rem;
+  }
+  #choices button {
+    text-align: left;
+    font-family: var(--font-term);
+    font-size: 19px;
+    letter-spacing: 0.3px;
+    padding: 8px 12px 8px 30px;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    color: var(--green);
+    position: relative;
+    line-height: 1.3;
+    transition: none;
+  }
+  #choices button::before {
+    content: "►";
+    position: absolute;
+    left: 10px;
+    opacity: 0;
+    color: var(--ink);
+  }
+  /* inverse-video selection, the classic 8-bit menu highlight */
+  #choices button:hover,
+  #choices button:focus {
+    background: var(--green);
+    color: var(--ink);
+    text-shadow: none;
+    outline: none;
+  }
+  #choices button:hover::before,
+  #choices button:focus::before { opacity: 1; }
+  #choices button:active { transform: translateX(1px); }
+
+  /* ---- CABINETS (logbook panels) ---- */
+  #dnf-cabinet, #perk-cabinet {
+    margin-top: 1.5rem;
+    padding: 0.8rem 1rem;
+    border: 2px solid var(--border-band);
+    background: var(--screen-dark);
+    font-family: var(--font-term);
+    font-size: 18px;
+    color: var(--green-dim);
+  }
+  #perk-cabinet { border-left: 4px solid var(--amber); }
+  #dnf-cabinet { border-left: 4px solid var(--magenta); }
+
+  .cab-title {
+    font-family: var(--font-pixel);
+    font-size: 9px;
+    line-height: 1.6;
+    color: var(--paper);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin-bottom: 0.7rem;
+  }
+  .cab-group {
+    color: var(--amber);
+    margin: 0.5rem 0 0.1rem;
+    font-size: 17px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  #dnf-cabinet ul, #perk-cabinet ul { list-style: none; margin-bottom: 0.2rem; }
+  #dnf-cabinet li, #perk-cabinet li { padding: 1px 0; padding-left: 0.4rem; line-height: 1.35; }
+  #dnf-cabinet li.got { color: var(--green); }
+  #perk-cabinet li.got { color: var(--amber); }
+  #dnf-cabinet li.got::before, #perk-cabinet li.got::before { content: "[x] "; }
+  #dnf-cabinet li.missing::before, #perk-cabinet li.missing::before { content: "[ ] "; opacity: 0.6; }
+  .cab-complete {
+    margin-top: 0.7rem;
+    color: var(--cyan2);
+    border-top: 2px dashed var(--border-band);
+    padding-top: 0.5rem;
+  }
+
+  /* ---- FOOTER ---- */
+  footer {
+    margin-top: 2.2rem;
+    padding-top: 0.8rem;
+    border-top: 2px solid var(--border-band);
+    font-family: var(--font-term);
+    font-size: 16px;
+    color: var(--green-dim);
+    text-align: center;
+    letter-spacing: 0.5px;
+  }
+
+  @media (max-width: 520px) {
+    header h1 { font-size: 11px; }
+    #output { font-size: 19px; }
+    #choices button { font-size: 17px; }
+    .stat-bar { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div id="game">
+ <div id="screen">
+  <header>
+    <h1>SO YOU WANT<br>TO RUN A RACE</h1>
+    <p>An entirely unnecessary adventure through organised suffering</p>
+  </header>
+
+  <div class="stat-bar" id="stats" style="display:none">
+    <div class="stat">Enthusiasm: <span id="s-enthusiasm">–</span></div>
+    <div class="stat">Fitness: <span id="s-fitness">–</span></div>
+    <div class="stat">Tiredness: <span id="s-tiredness">–</span></div>
+    <div class="stat">Energy: <span id="s-energy">100</span></div>
+    <div class="stat">Dignity: <span id="s-dignity">100</span></div>
+    <div class="stat">Snacks: <span id="s-snacks">0</span></div>
+    <div class="stat">Race: <span id="s-race">–</span></div>
+  </div>
+
+  <div id="output"></div>
+  <div id="narrator" style="display:none"></div>
+  <div id="choices"></div>
+
+  <div id="dnf-cabinet" style="display:none"></div>
+  <div id="perk-cabinet" style="display:none"></div>
+
+  <footer>* A CHOOSE-YOUR-OWN-ADVENTURE * NO REAL RUNNERS WERE HARMED *</footer>
+ </div>
+</div>
+
+<script>
+const ALL_DNFS = [
+  'No Barcode, No Time',
+  'The Gel Incident',
+  'Just Not Your Day',
+  'The Injury',
+  'The Wrong Turn',
+  'The Cut-off',
+  'The Sensible Withdrawal',
+];
+const collected = new Set(); // persists across "play again"
+const collectedPerks = new Set(); // good moments — also persists
+
+/* Canonical display grouping for the good-moments cabinet.
+   Shared perks (e.g. the Haribo child, the View) are listed once,
+   under the heading where they fit most naturally. */
+const PERK_GROUPS = [
+  { group: 'Out on the Course', ids: ['perk_sign_power', 'perk_sign_motivational', 'perk_sign_underwear', 'perk_sign_generic', 'perk_band', 'perk_kid_haribo'] },
+  { group: 'Parkrun', ids: ['perk_pr_dog', 'perk_pr_clap', 'perk_pr_pb'] },
+  { group: 'On the Trails', ids: ['perk_trail_view', 'perk_trail_marshal', 'perk_trail_summit'] },
+  { group: 'Deep in the Ultra', ids: ['perk_ultra_potato', 'perk_ultra_theme', 'perk_ultra_name'] },
+];
+const TOTAL_PERKS = PERK_GROUPS.reduce((n, g) => n + g.ids.length, 0);
+
+const state = { energy: 100, dignity: 100, snacks: 0, race: '', enthusiasm: 50, fitness: 50, tiredness: 0, startEnthusiasm: 50, startFitness: 50 };
+
+/* ====== NARRATIVE STATS ======
+   Enthusiasm  — headspace; high shrugs off setbacks, low makes wobbles bite.
+   Fitness     — how much you actually trained (dealt at the start, fixed-ish).
+   Tiredness   — climbs with effort; the silent killer that opens the dead ends.
+   Dealt randomly at each race start so every run is a different runner. */
+
+function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+function dealRunner() {
+  // Each run deals a different hand. Ranges chosen so you get genuine variety:
+  // sometimes you wake up buzzing and trained, sometimes flat and undercooked.
+  state.enthusiasm = rand(25, 95);
+  state.fitness = rand(20, 90);
+  state.tiredness = rand(0, 25); // a little residual fatigue from life
+  // Snapshot the hand you were dealt, so the finish can reflect on it.
+  state.startEnthusiasm = state.enthusiasm;
+  state.startFitness = state.fitness;
+}
+
+// Descriptor bands for the stat bar (word only, no numbers).
+function band(value, bands) {
+  for (const [threshold, word] of bands) if (value >= threshold) return word;
+  return bands[bands.length - 1][1];
+}
+const ENTHUSIASM_WORDS = [[85, 'Buzzing'], [65, 'Keen'], [45, 'Game'], [25, 'Wavering'], [0, 'Flagging']];
+const FITNESS_WORDS = [[80, 'Race-Ready'], [60, 'Trained'], [40, 'Undercooked'], [20, 'Winging It'], [0, 'No, Really, Nothing']];
+const TIREDNESS_WORDS = [[80, 'Running on Fumes'], [60, 'Deep in It'], [40, 'Mounting'], [20, 'Noticeable'], [0, 'Fresh']];
+
+// The "runner you woke up as" line, assembled from the dealt hand.
+function runnerDealtLine() {
+  const e = state.enthusiasm, f = state.fitness;
+  let mood, body;
+  if (e >= 70) mood = 'You woke up genuinely excited about this, which is its own kind of warning sign.';
+  else if (e >= 45) mood = 'You woke up willing. Not thrilled, but willing. This will do.';
+  else mood = 'You woke up wishing, quietly and completely, that you had not signed up for this.';
+
+  if (f >= 70) body = 'Your training, miraculously, actually happened. Your body is as ready as it will ever be.';
+  else if (f >= 40) body = 'Your training was, let us say, aspirational. You did some of it. You thought about the rest.';
+  else body = 'Your training consisted largely of buying the shoes and telling people you were doing a race.';
+
+  return `\n\n${mood} ${body}`;
+}
+
+/* The end-of-race reflection, assembled from the hand you were dealt and
+   how the race actually went. Pays off the starting stats at the finish. */
+function raceVerdict(isDnf) {
+  const woke = state.startEnthusiasm, trained = state.startFitness;
+  const wokeLow = woke < 45, wokeHigh = woke >= 70;
+  const trainedLow = trained < 40, trainedHigh = trained >= 70;
+  const wrecked = state.tiredness >= 70;
+  const stillKeen = state.enthusiasm >= 60;
+
+  if (isDnf) {
+    // Did Not Finish — name what got you, gently.
+    if (wokeLow && trainedLow) return `\n\nAnd really, what did you expect. You woke up not wanting to be here, on the back of training you fully invented. The day was lost in a car park, weeks ago. Be kinder to yourself about it than you're going to be.`;
+    if (trainedLow) return `\n\nThe body wrote a cheque the training couldn't cash. You knew it might. You came anyway, which counts for something, whatever the database says.`;
+    if (wokeLow) return `\n\nIt wasn't the legs. The legs were fine. It was the bit between your ears that clocked off early, and there's no gel for that. Some days the head just isn't in it.`;
+    if (wrecked) return `\n\nYou left absolutely everything out there and it still wasn't enough today. That's the cruel arithmetic of it. Nothing to be ashamed of — you spent the lot.`;
+    return `\n\nYou had the fitness. You had the morning. And it went sideways anyway, because sometimes it simply does. File it under "the sport," and come back.`;
+  }
+
+  // Finished — reflect on the gap between how you woke up and what you did.
+  if (wokeLow && trainedLow) return `\n\nLet the record show: you woke up wishing you hadn't entered, on training you mostly imagined, and you finished anyway. That's not fitness. That's something stubborner and better. Quietly, improbably, magnificent.`;
+  if (trainedLow) return `\n\nYou had no business finishing that on the training you did, and you finished it anyway. Do not tell your physiotherapist how little you prepared. Do tell everyone else, repeatedly, for years.`;
+  if (wokeLow) return `\n\nYou woke up flat, wanting to be anywhere else, and you dragged yourself round the whole thing regardless. The days you don't feel it and do it anyway are the ones that actually count. This was one of those.`;
+  if (wrecked) return `\n\nYou crossed the line with nothing left in the tank, the reserves, or the glovebox. Everything you had, you spent. There is no higher compliment to pay a race than total bankruptcy at the end of it.`;
+  if (wokeHigh && trainedHigh && stillKeen) return `\n\nYou woke up ready, you'd done the work, and it showed. No drama, no disaster, no bush. Just a good runner having the good day they'd earned. Annoying, frankly, but earned.`;
+  return `\n\nYou took the morning you were given and you made a finish out of it. That's the whole job. Everything else is just stats.`;
+}
+
+/* ====== THE NARRATOR ======
+   A sarcastic, self-aware voice that watches you play. It knows it's a game.
+   It knows you're clicking buttons. It is not impressed by you, the runner,
+   or the concept of running. It appears as a dim aside under the scene text,
+   not every turn — silence makes the jabs land harder. Purely cosmetic:
+   it changes nothing structurally, it just editorialises. */
+
+let turnCount = 0;       // how many scenes shown this run
+let narratorLied = false; // the narrator gets to lie to you exactly once per run
+
+const DNF_BARBS = [
+  "Did Not Finish. Two of those three words are doing a lot of heavy lifting.",
+  "I'd say I'm disappointed, but that would imply I had expectations. I clicked the same buttons you did. I saw this coming.",
+  "Somewhere, a results database is updating. It does not care. It will never care. That's what I admire about it.",
+  "You can close this tab now. Nobody would know. I would know. But nobody who matters.",
+  "Take heart: technically, you ran further than everyone who didn't enter. A bar so low it's underground, but a bar.",
+  "The good news is it can't get worse. The bad news is the 'Play again' button, which you are absolutely going to press.",
+];
+
+const DIRE_STATS_LINES = [
+  "I've been watching the stat bar. It's not watching back, but I have. This is going about as well as it looks.",
+  "'Flagging' and 'Winging It' at the same time. Bold. Stupid, but bold. I'm contractually obliged to keep narrating regardless.",
+  "Running on Fumes, the readout says. The readout is being polite. I am under no such obligation.",
+  "Your fitness descriptor currently reads as an apology. I didn't write it. I just have to look at it.",
+];
+
+const PERK_ASIDES = [
+  "Oh good, a nice thing. Savour it. I'll be here when it stops.",
+  "A small mercy. The game gives you these so you keep clicking. It's working, evidently.",
+  "Genuinely heartwarming. I'm a block of text and even I felt something. Don't let it go to your head.",
+  "Enjoy the dopamine. It's the only thing this race is paying out.",
+];
+
+const META_NEEDLES = [
+  "You do know you chose this. Nobody made you click it. I have the logs.",
+  "Every option starts with a little arrow, as if you're a cursor with feelings. You're not. You're the one with feelings.",
+  "I could describe a shortcut to the finish right here. I won't. But I could. Remember that the next time you trust me.",
+  "There are other tabs open. I can't see them, but statistically, there are. And yet here you are. With me. Running.",
+  "Take your time. It's not as if the little man named DAVE has a real job to get to.",
+  "You're reading the narrator's commentary instead of choosing. I respect the procrastination. I invented it.",
+  null, null, null, // weighting toward silence
+];
+
+function narratorAside(sceneId) {
+  const scene = scenes[sceneId];
+
+  // Endings: the verdict already carries the emotional payload — stay out of its way,
+  // except the DNF, which has explicitly earned a parting shot.
+  if (sceneId === 'end_dnf') return DNF_BARBS[turnCount % DNF_BARBS.length];
+  if (sceneId === 'end_great' || sceneId === 'end_good' || sceneId === 'end_ok') return null;
+
+  // The opening screen: set the tone immediately.
+  if (sceneId === 'start') {
+    return turnCount === 0
+      ? "Ah. A volunteer. Sit down — metaphorically, you're already sitting — and let's get you injured."
+      : "Back again. Of course you are. I'd feign surprise but we both know how this goes.";
+  }
+
+  // Walking into a dead end (a dnf-tagged scene): deadpan insult, as requested.
+  if (scene && scene.dnf) {
+    return [
+      "Called it. I won't say I called it, because that's tacky, but I called it.",
+      "And there it is. The thing I could see and you, apparently, could not.",
+      "A bold choice. 'Choice' being generous. 'Bold' being sarcastic.",
+      "I'd offer condolences but I'm a narrator, not a greetings card.",
+    ][turnCount % 4];
+  }
+
+  // The narrator notices genuinely dire stats and comments (only when in a race).
+  if (state.race && state.enthusiasm < 35 && state.fitness <= 40) {
+    // index 2 is fumes-specific; reserve it for the genuinely wrecked branch below
+    const pool = [DIRE_STATS_LINES[0], DIRE_STATS_LINES[1], DIRE_STATS_LINES[3]];
+    return pool[turnCount % pool.length];
+  }
+  if (state.race && state.tiredness >= 80) {
+    return DIRE_STATS_LINES[2];
+  }
+
+  // Perk scenes: undercut the wholesomeness.
+  if (scene && scene.name && scene.choices.some(c => c.next === '__continue__')) {
+    return PERK_ASIDES[turnCount % PERK_ASIDES.length];
+  }
+
+  // The narrator lies to you, once per run, somewhere in the middle of a race.
+  if (state.race && !narratorLied && turnCount > 3 && Math.random() < 0.18) {
+    narratorLied = true;
+    return "The finish is just around this next corner. Trust me. (It is not. I lied. I get to do that once. That was the once.)";
+  }
+
+  // Otherwise, an occasional fourth-wall needle — weighted heavily toward silence.
+  return META_NEEDLES[Math.floor(Math.random() * META_NEEDLES.length)];
+}
+
+const scenes = {
+
+  /* ====== START ====== */
+  start: {
+    text: `The year is now. The place is a car park in Wiltshire that smells faintly of anticipation and Deep Heat.
+
+A man in a high-visibility vest is pointing at you with the confidence of someone who has never once doubted themselves. His name tag reads DAVE.
+
+"You'll be running today," says Dave. It is not a question.
+
+You look down. You are wearing running shoes. This is either a very good sign or a very bad one.
+
+Dave gestures grandly at a laminated sign taped to a bollard. It reads: CHOOSE YOUR DESTINY (and also your race distance).`,
+    choices: [
+      { text: '> Parkrun — "It\'s free. It\'s 5K. How bad can it be?"', next: 'race_5k_intro', set: { race: 'Parkrun' } },
+      { text: '> Marathon — "I have prepared for this." (You have not.)', next: 'race_marathon_intro', set: { race: 'Marathon' } },
+      { text: '> Trail Run — "I enjoy scenic suffering."', next: 'race_trail_intro', set: { race: 'Trail Run' } },
+      { text: '> Ultra Marathon — "I have made peace with my body."', next: 'race_ultra_intro', set: { race: 'Ultra Marathon' } },
+    ]
+  },
+
+  /* ====== PARKRUN ====== */
+  race_5k_intro: {
+    text: `You have chosen parkrun. Five kilometres. Free, timed, every Saturday at 9am, in a park, forever, until the heat death of the universe.
+
+There is no medal. This surprises you. "There's never a medal," says Dave, gently, as if breaking news of a death. "That's not what it's for."
+
+What it is for remains unclear, but there are 312 people here to find out alongside you, including a man in full Lycra doing aggressive lunges, a woman with three dogs on one lead, several children, a buggy convoy, and someone's nan in a bin bag.
+
+Dave hands you a small piece of paper with a barcode on it. "This," he says, with the gravity of a man handing over a nuclear football, "is your barcode. Do not lose it. No barcode, no time. No exception."
+
+The Run Director climbs onto a bench and begins the briefing. There is a welcome for the first-timers. There is a birthday. There is a man celebrating his 250th parkrun in a t-shirt that says so. There is a very long thank-you to the volunteers, who are all wearing hi-vis and an expression of profound Saturday contentment.
+
+Then: "Off you go."
+
+No horn. No gun. Just a man saying "off you go" and 312 people breaking into a shuffle.{DEALT}`,
+    choices: [
+      { text: '> Tuck the barcode safely into your pocket and set off sensibly', next: '5k_sensible', mod: { energy: -10 } },
+      { text: '> Sprint off the front to beat the buggies through the bottleneck', next: '5k_sprint', mod: { energy: -30, dignity: +10 , tiredness: +12} },
+      { text: '> Hold the barcode in your hand. You will not lose it. You are an adult.', next: '5k_barcode_hand', mod: { dignity: +5 } },
+    ]
+  },
+  '5k_sprint': {
+    text: `You explode off the line to clear the first-corner bottleneck before the buggies and the three-dog woman.
+
+For approximately 400 metres, you are magnificent. You are top ten. You are, briefly, being chased by a fast-looking junior in spikes.
+
+Then your body files a formal objection. The junior sails past. So does the three-dog woman, all three dogs now in perfect formation. So does a man running with a pram in each hand, like a sprinting valet.
+
+A marshal at the corner calls "Looking strong!" with the kindness of someone who has watched this exact decision play out 9am every Saturday for six years.`,
+    choices: [
+      { text: '> Accept your place behind the dogs and settle in', next: '5k_midpoint', mod: { dignity: -10 }, perk: true },
+      { text: '> Dig deep and chase the junior (you will not catch the junior)', next: '5k_midpoint_push', mod: { energy: -20 , tiredness: +12} },
+      { text: '> Find a third gear you do not have', next: 'dnf_not_your_day', mod: { energy: -20 }, cond: s => s.tiredness >= 30 && s.fitness <= 45 },
+    ]
+  },
+  '5k_barcode_hand': {
+    text: `You hold the barcode in your hand. Tightly. Responsibly. You glance at it every few hundred metres to confirm it is still there. It is still there.
+
+By the 2km marker, the paper has absorbed a remarkable quantity of hand-sweat and is now translucent, soft, and beginning to pulp. The barcode is still technically present, in the way that a biscuit dropped in tea is still technically present.
+
+A passing regular looks at it, then at you, with the weary recognition of someone who has seen a barcode die this way before. "You'll want to dry that out before the scanners," he says, and is gone.`,
+    choices: [
+      { text: '> Carefully transfer the damp barcode to a pocket', next: '5k_midpoint', mod: { energy: -5 } },
+      { text: '> Keep clutching it — what could possibly go wrong', next: '5k_midpoint', mod: { dignity: -5 } },
+    ]
+  },
+  '5k_sensible': {
+    text: `A sensible pace. Your running coach — a YouTube video you watched once at 11pm while eating crackers — would be proud.
+
+You tick off the first kilometre with metronomic calm. The course is a perfect parkrun loop: a bit of path, a bit of grass, a heroic puddle that everyone is pretending isn't there, and a marshal at every turn doing the parkrun clap and shouting your bib number, which you do not have, because parkrun does not have bib numbers, which does not stop them.
+
+You reach 2km. A small child overtakes you. You decide not to take this personally. You take it slightly personally.`,
+    choices: [
+      { text: '> Continue the sensible approach', next: '5k_midpoint', mod: { energy: -5, snacks: 1 }, perk: true },
+      { text: '> Slightly increase pace — you feel great', next: '5k_midpoint_push', mod: { energy: -15, snacks: 1 } },
+    ]
+  },
+  '5k_midpoint': {
+    text: `The middle of a parkrun. The part where the field has sorted itself into its natural order and you have made eye contact, twice, with the same dog.
+
+The course offers its standard mid-section attractions:
+— A marshal applauding so sincerely you feel obligated to look strong as you pass
+— A regular who runs this every single week and greets the marshals by name
+— A short hill the locals call "Heartbreak" and the course map calls "a gentle incline"
+— The tail walker, somewhere far behind, making sure nobody finishes last alone
+
+At the top of the hill, you can see the finish funnel. Two lines of cones forming a chute, a volunteer at the end with a fistful of tokens, and beyond them, the sacred barcode scanners.`,
+    choices: [
+      { text: '> Push hard up Heartbreak Hill', next: '5k_hill_charge', mod: { energy: -20 , tiredness: +12} },
+      { text: '> Walk the hill — recovery is a strategy', next: '5k_finish_ok', mod: { energy: -5, dignity: -10 } },
+      { text: '> Stop, briefly, to question all of this', next: '5k_existential' },
+    ]
+  },
+  '5k_midpoint_push': {
+    text: `You increase your pace. You overtake someone. Then someone else. It is not a race — parkrun is emphatically Not A Race — but it has, quietly, become one, in the only place that matters, which is entirely inside your own head.
+
+You pass a pacer holding a balloon marked "25:00". You decide, with no evidence, that you are a sub-25 runner now. This will be tested shortly.
+
+Ahead: Heartbreak Hill, and beyond it, the funnel.`,
+    choices: [
+      { text: '> Stay with the pacer and chase the PB', next: '5k_finish_strong', mod: { energy: -25 , tiredness: +12} },
+      { text: '> Ease off and just enjoy being out here', next: '5k_hill_charge', mod: { energy: -10 } },
+    ]
+  },
+  '5k_existential': {
+    text: `You stop. You stand on a damp path in a municipal park at five past nine on a Saturday morning, and you wonder, with great sincerity: why?
+
+Nobody made you do this. There is no medal. There is no prize. There is a man over there who has done this 250 times and looks genuinely happy about it, which only deepens the mystery.
+
+A marshal jogs over. "All good?"
+
+"I've had a small philosophical episode," you say.
+
+"Happens around here a lot," she says, nodding at the hill. "Funnel's just over the top. There's a café after. They do a bacon roll."
+
+The fog lifts. Of course. The bacon roll. That's what it's for.`,
+    choices: [
+      { text: '> Run toward the funnel, and the bacon roll beyond it', next: '5k_finish_ok', mod: { dignity: +15, energy: -15 } },
+    ]
+  },
+  '5k_hill_charge': {
+    text: `You attack Heartbreak Hill. At the top, your lungs submit a strongly worded letter. You decline to read it and crest the summit.
+
+The funnel is right there now. A marshal is doing the parkrun clap directly at you. Someone has, against all regulations and good taste, set up a Bluetooth speaker playing Eye of the Tiger. You feel, briefly, like an athlete.`,
+    choices: [
+      { text: '> Sprint into the funnel', next: '5k_finish_strong', mod: { energy: -20 , tiredness: +12} },
+      { text: '> Cruise in, dignity intact', next: '5k_finish_ok', mod: { energy: -5 } },
+    ]
+  },
+  '5k_finish_strong': {
+    text: `You find a final gear that had no business existing and you drive for the line.
+
+You cross into the funnel. A timekeeper clicks a stopwatch. You did it — and, glancing at the clock, you did it faster than you thought. Possibly a PB. Possibly even sub-25, if the pacer's balloon was honest.
+
+You move down the funnel in finishing order, because this is the one rule of the funnel: you stay in order, you do not duck out, you take your token. A volunteer presses a finish token into your hand: a small plastic tag, position 47.
+
+It is not a medal. It is, in this moment, somehow better. You did not know you needed a small plastic tag this badly.
+
+Now — the barcode.`,
+    choices: [{ text: '> Proceed to the barcode scanners', next: '5k_scan_check' }]
+  },
+  '5k_finish_ok': {
+    text: `You cross the line into the funnel. A timekeeper clicks. You stay in order — you have been warned, repeatedly and by signage, not to duck out of the funnel — and shuffle obediently down the chute.
+
+A volunteer hands you a finish token: position 138. No medal, because parkrun does not do medals, but a small plastic tag that, against all reason, you are now quite emotionally attached to.
+
+You ran 5 kilometres in a park on a Saturday morning on purpose. The bacon roll awaits. But first — the barcode.`,
+    choices: [{ text: '> Proceed to the barcode scanners', next: '5k_scan_check' }]
+  },
+
+  /* The barcode moment — soft DNF gate */
+  '5k_scan_check': {
+    text: `The scanning table. The final, sacred step. A volunteer with a phone and the patience of a saint waits to scan your personal barcode, then your finish token, marrying the two forever in the parkrun results database.
+
+You reach into your pocket.
+
+This is the moment. Everything — your time, your position, your existence in the official record — depends entirely on what your hand finds in there.`,
+    choices: [
+      { text: '> Produce your barcode with a flourish', next: '5k_scan_ok', cond: s => s.dignity >= 30 },
+      { text: '> Produce the damp pulped remains of a barcode', next: '5k_scan_ok', cond: s => s.dignity < 30 },
+      { text: '> Realise, with dawning horror, that you left it on the kitchen table', next: 'dnf_no_barcode' },
+    ]
+  },
+  '5k_scan_ok': {
+    text: `Your barcode scans. Two beeps. The volunteer gives you a small nod — the parkrun benediction. You are now, officially and forever, in the results.
+
+You will get a text in about an hour with your time. You will refresh the parkrun website roughly nine times before then. You will look at your age-graded percentage and have feelings about it.
+
+Then: the café. A bacon roll. A flat white. A circle of people in damp running gear discussing the puddle on the second lap as though it were a feature of genuine national importance.
+
+Dave is there, holding a coffee. "Same time next Saturday?" he says.
+
+It is not a question. It never was.`,
+    choices: [{ text: '> See your result', next: 'end_good' }]
+  },
+
+  /* ====== MARATHON ====== */
+  race_marathon_intro: {
+    text: `Twenty-six-point-two miles. The extra 0.2 was added in 1908 so the race would finish in front of the Royal Box at the London Olympics. It has been annoying runners ever since.
+
+You collect your race number. It is 7,412. Dave gives you a look that contains multitudes.
+
+"Have you trained?" he asks.
+
+"Define trained," you say.
+
+He does not define trained. He hands you a gel pack and says "good luck" in the voice of a man who means it.
+
+The gun goes off.{DEALT}`,
+    choices: [
+      { text: '> Trust your training (such as it is)', next: 'marathon_early', mod: { energy: -10, tiredness: +15 } },
+      { text: '> Walk the first mile to "warm up"', next: 'marathon_walk_start', mod: { dignity: -10, tiredness: +8 } },
+    ]
+  },
+  marathon_early: {
+    text: `Miles 1–6 pass in a pleasant haze. The sun is out. People hand out jelly babies, orange slices, and at one point, an entire éclair from a man in a dressing gown.
+
+At mile 7, your right knee sends a memo that simply reads: "We need to talk."
+
+You do not stop. You negotiate.`,
+    choices: [
+      { text: '> Take an energy gel and press on', next: 'marathon_gel_roulette', mod: { energy: +5 } },
+      { text: '> Slow the pace significantly', next: 'marathon_mid', mod: { energy: -5, tiredness: +10 }, perk: true },
+      { text: '> Stop at the medical tent — probably fine', next: 'marathon_medic' },
+      { text: '> Be sensible. The knee has a point. Withdraw.', next: 'dnf_sensible' },
+    ]
+  },
+  marathon_gel_roulette: {
+    text: `You reach into your belt and grab a gel. You rip it open with your teeth and fire it back without looking.
+
+It tastes... minty. Weirdly minty. Cold, almost.
+
+About half a mile later, your throat goes numb.
+
+You have eaten a packet of Biofreeze pain-relief gel. Not a food product. Not, technically, a gel for human consumption in this quantity. A sports medicine product designed for knees.
+
+Your knee, ironically, feels fine.
+
+Your stomach has thoughts.`,
+    choices: [
+      { text: '> Power through — it is probably fine', next: 'marathon_mid', mod: { energy: -10, dignity: -15 } },
+      { text: '> Stop at the medical tent immediately', next: 'marathon_biofreeze_tent' },
+    ]
+  },
+  marathon_biofreeze_tent: {
+    text: `The medic — a woman called Priya who has seen everything — listens to your account.
+
+"You ate the Biofreeze," she says.
+
+"In my defence, I was running," you say.
+
+She gives you water and a biscuit and the look of someone who will be telling this story at dinner for years. You are discharged. You re-enter the race.
+
+You are fine. Mostly fine. Your stomach has strong opinions but is being overruled.`,
+    choices: [
+      { text: '> Carry on — Priya believes in you', next: 'marathon_mid', mod: { energy: +10, snacks: 1, dignity: -20, tiredness: +12 }, perk: true },
+    ]
+  },
+  marathon_walk_start: {
+    text: `You walk the first mile. "Strategic start," you tell yourself and a passing stranger who did not ask.
+
+By mile 3, you are running. This was the plan all along. Probably.`,
+    choices: [
+      { text: '> Continue with the run-walk strategy', next: 'marathon_mid', mod: { energy: +5, tiredness: +10 }, perk: true },
+    ]
+  },
+  marathon_medic: {
+    text: `Graham, the first aider, prods your knee. You say "ow." He nods like this is data.
+
+"How do you feel?" he asks.
+
+"Like I made a decision in a car park and now I'm living inside that decision."
+
+"That's marathons," says Graham. He gives you a gel pack and sends you back out.`,
+    choices: [
+      { text: '> Carry on — Graham believes in you', next: 'marathon_mid', mod: { energy: +10, snacks: 1, tiredness: +12 }, perk: true },
+    ]
+  },
+  marathon_mid: {
+    text: `Mile 18. The Wall.
+
+Your body has run out of glycogen and is now eating itself for fuel. Everything slows. A woman overtakes you carrying what appears to be a rucksack. You do not have the emotional resources to process this.
+
+A spectator holds up a sign: "YOU'RE ALMOST THERE!"
+
+You are at mile 18. You are not almost there.
+
+Then it happens. Your stomach — which has been loudly demanding a meeting since mile 14 — escalates to a formal ultimatum.
+
+Nature calls at the worst possible moments.`,
+    choices: [
+      { text: '> Sprint to the nearest Portaloo', next: 'marathon_portaloo', mod: { energy: -15, dignity: -15 } },
+      { text: '> Eat every gel you have and soldier on', next: 'marathon_end_ok', mod: { energy: +15, snacks: 2, dignity: -5 } },
+      { text: '> Take the last gel and trust your gut (it is a "Salted Caramel")', next: 'dnf_white_shorts', mod: { snacks: 1 }, cond: s => s.tiredness >= 25 && s.fitness <= 50 },
+    ]
+  },
+  marathon_portaloo: {
+    text: `You find a Portaloo. You dive in.
+
+Here is what nobody tells you about marathon Portaloos at mile 18: they have been in use since 7am. It is now midday. You will not dwell on the details. You will say only that you emerge a changed person.
+
+The good news: you feel significantly better.
+
+Later, on the race tracker your family is using, there will be a two-minute GPS flatline at mile 18. Your family will immediately know exactly what happened. They will never bring it up. They will always know.`,
+    choices: [
+      { text: '> Run the last 8 miles with renewed conviction', next: 'marathon_end_strong', mod: { energy: +20, dignity: -20 } },
+    ]
+  },
+  marathon_end_strong: {
+    text: `You cross the finish line. You have run a marathon. A volunteer wraps a foil blanket around your shoulders. You look like a very tired but extremely relieved baked potato.
+
+Your medal is large and heavy. You have earned every gram of it.
+
+Dave appears. "Told you," he says.
+
+You have no idea what he told you. You nod anyway.`,
+    choices: [{ text: '> See your result', next: 'end_good' }]
+  },
+  marathon_end_ok: {
+    text: `You cross the finish line fuelled entirely by gels and whatever the human body uses in place of hope.
+
+A foil blanket. A medal. Half a banana. It is the most complex emotional experience of your adult life.`,
+    choices: [{ text: '> See your result', next: 'end_ok' }]
+  },
+
+  /* ====== TRAIL RUN ====== */
+  race_trail_intro: {
+    text: `A trail run. 20 kilometres of actual countryside — mud, roots, hills, cows, stiles, a stream you weren't briefed about, and roughly four miles of terrain described as "technical" by people who mean "I fell here twice."
+
+You collect your number and a mandatory kit list that includes a whistle, an emergency foil blanket, and "sufficient food." You have a cereal bar and a packet of Haribos. This will have to be sufficient.
+
+Dave eyes your trail shoes. "First time off-road?" he asks.
+
+"No," you say, which is technically true if you count parks.
+
+"The course is marked with red arrows," he says. "Don't follow the blue ones. Those are for the dog walkers."
+
+The starting klaxon sounds.{DEALT}`,
+    choices: [
+      { text: '> Set off at a confident pace', next: 'trail_start_confident', mod: { energy: -10 } },
+      { text: '> Hang back and follow experienced-looking runners', next: 'trail_start_follow', mod: { dignity: -5 } },
+    ]
+  },
+  trail_start_confident: {
+    text: `You set off strongly. The first kilometre is a path through a field that is, honestly, lovely. Trail running is good, actually.
+
+Then you hit the first root.
+
+The root catches your left foot mid-stride. You perform an involuntary impression of a giraffe on ice.
+
+You do not fall. This is a miracle. You look around. Nobody saw. This is a second miracle.
+
+You slow down slightly and pretend this was always the plan.`,
+    choices: [
+      { text: '> Continue at a revised, more cautious pace', next: 'trail_mud', mod: { energy: -5 } },
+      { text: '> Pick up pace again — you are fine', next: 'trail_mud', mod: { energy: -15, dignity: -10 , tiredness: +12} },
+      { text: '> Push hard to make up time on the next root-strewn stretch', next: 'dnf_injury', mod: { energy: -10 } },
+    ]
+  },
+  trail_start_follow: {
+    text: `Smart. You identify a person with a hydration vest, trekking poles, and the dead-eyed focus of someone who has done this before. His name is probably Keith. You follow Keith.
+
+Keith is fast. Keith knows where the roots are. You follow his exact footsteps like a trail-running duckling.
+
+After 2km, Keith stops to check his watch. You nearly run into him.
+
+"You alright?" says Keith.
+
+"Following you," you say, honestly.
+
+"Right," says Keith. He sets off again, slightly faster.`,
+    choices: [
+      { text: '> Keep up with Keith — don\'t lose him', next: 'trail_keith_loss', mod: { energy: -20 , tiredness: +12} },
+      { text: '> Let Keith go. Find your own way.', next: 'trail_mud', mod: { energy: -5, dignity: +5 } },
+    ]
+  },
+  trail_keith_loss: {
+    text: `Keith is very fast. You keep up for almost a kilometre, which is longer than you expected and shorter than you hoped.
+
+You lose Keith at a fork in the path.
+
+There are red arrows here. There are also blue arrows. Someone has drawn what appears to be a smiley face in the mud. This is not helpful.`,
+    choices: [
+      { text: '> Commit to the left fork — red arrow energy', next: 'trail_mud', mod: { energy: -10 } },
+      { text: '> Go back and check the arrows properly', next: 'trail_mud', mod: { energy: -5, dignity: +5 } },
+      { text: '> Follow the blue arrows. They look more confident.', next: 'dnf_wrong_turn' },
+    ]
+  },
+  trail_mud: {
+    text: `The mud section.
+
+The course map called it "a brief boggy section." The course map lied. This is not a bog. This is a statement.
+
+Your right foot enters the mud and keeps going. Down perhaps six inches before you arrest the descent. Extracting it makes a sound that can only be written as "SCHLURP."
+
+Your left foot enters the same hole immediately after, because you learned nothing.
+
+A marshal in waterproofs watches from the side with the quiet contentment of someone having a very good day.`,
+    choices: [
+      { text: '> Power through the bog — commit fully', next: 'trail_cow_field', mod: { energy: -20, dignity: -15 , tiredness: +12} },
+      { text: '> Pick your way around the edge carefully', next: 'trail_cow_field', mod: { energy: -10 } },
+    ]
+  },
+  trail_cow_field: {
+    text: `Kilometre 9. A cow field.
+
+The cows are enormous. They are also — and this is the problem — between you and the stile on the far side.
+
+Two schools of thought:
+1. Cows are docile herbivores. They will move.
+2. Cows are 600kg animals with unclear motivations and you are a sweaty human making strange sounds with your feet.
+
+A fellow runner behind you says "just walk through confidently." You note that they are not walking through confidently. They are standing next to you.`,
+    choices: [
+      { text: '> Walk confidently through the herd', next: 'trail_cow_ok', mod: { energy: -10 } },
+      { text: '> Sprint through and hope for the best', next: 'trail_cow_sprint', mod: { energy: -20, dignity: -20 , tiredness: +12} },
+      { text: '> Wait for the cows to move on their own schedule', next: 'trail_cow_wait', mod: { energy: +5, dignity: -10 } },
+    ]
+  },
+  trail_cow_ok: {
+    text: `You walk. Calmly. Deliberately. Making eye contact with nothing.
+
+One cow — large, brown, philosophically disappointed — follows you for approximately thirty metres before losing interest.
+
+You reach the stile. You are through.
+
+The runner who told you to walk confidently has taken a forty-metre detour around the field edge. You say nothing.`,
+    choices: [{ text: '> Continue to the descent section', next: 'trail_descent', mod: { energy: -5, dignity: +10 }, perk: true }]
+  },
+  trail_cow_sprint: {
+    text: `You sprint.
+
+The cows — who were not expecting this — also sprint.
+
+What follows is approximately forty-five seconds you will never fully describe to anyone. You make the stile. You clear it in one movement. You land on the other side and keep running for another hundred metres before you stop.
+
+You are fine. You are covered in what you hope is mud.
+
+A cow watches you from the other side of the fence. It seems unbothered. You are bothered.`,
+    choices: [{ text: '> Continue to the descent section', next: 'trail_descent', mod: { energy: -25, dignity: -25 }, perk: true }]
+  },
+  trail_cow_wait: {
+    text: `You wait. The cows do not move. One cow sits down. Another appears to fall asleep standing up.
+
+After four minutes, a marshal appears on a quad bike and shoos the cows to one side. You walk through.
+
+"Cow trouble?" says the marshal.
+
+"Strategic pause," you say.
+
+She does not look convinced.`,
+    choices: [{ text: '> Continue to the descent section', next: 'trail_descent', mod: { energy: +5, dignity: -20 }, perk: true }]
+  },
+  trail_descent: {
+    text: `The descent. A beautiful, steep, slippery hillside the course notes describe as "a fun technical downhill section."
+
+You begin to descend. Your speed increases. Your ability to control your speed does not increase at the same rate. The ground is damp. Gravity is committed.
+
+You see the race photographer crouching at the bottom of the hill, camera raised.`,
+    choices: [
+      { text: '> Try to look cool for the camera', next: 'trail_photo_disaster', mod: { energy: -10, dignity: -30 } },
+      { text: '> Focus on not dying — ignore the camera', next: 'trail_photo_ok', mod: { energy: -10 } },
+    ]
+  },
+  trail_photo_disaster: {
+    text: `You attempt a heroic pose mid-descent. Strong. Athletic. Confident.
+
+The mud beneath your left foot has different ideas.
+
+You go down. Not gracefully. The camera clicks at the exact moment you achieve maximum horizontal displacement relative to the hill.
+
+The photographer lowers his camera. You see him trying not to laugh. He fails. You are lying in mud, laughing. So is he.
+
+You get up. You carry on.
+
+The photo will be available to purchase at the finish for £18. You will purchase it. It will go on the wall.`,
+    choices: [{ text: '> Limp/run to the finish', next: 'trail_finish', mod: { dignity: -20 } }]
+  },
+  trail_photo_ok: {
+    text: `You focus. You make it down. You do not fall. You are very boring and very alive.
+
+The photographer gets a shot of you looking terrified but upright. You will also purchase this photo. It captures something true about you.`,
+    choices: [{ text: '> Run to the finish', next: 'trail_finish', mod: { energy: -10 } }]
+  },
+  trail_finish: {
+    text: `The final kilometre winds back through the field where you started, which seems like either a poetic metaphor or a navigational oversight.
+
+You cross the finish line. You are muddy, slightly battered, and in possession of an experience you didn't fully choose and can't fully explain.
+
+A volunteer hands you a medal, a foil blanket, and a cup of soup that is too hot to drink but too comforting to put down.
+
+Dave is there. "How was the mud?" he asks.
+
+"Educational," you say.
+
+He nods. He understands.`,
+    choices: [{ text: '> See your result', next: 'end_good' }]
+  },
+
+  /* ====== ULTRA MARATHON ====== */
+  race_ultra_intro: {
+    text: `An ultra marathon. Fifty kilometres across countryside, moorland, and the steadily eroding remains of your self-concept.
+
+The briefing is an hour long. You are told about cut-off times, mandatory kit, drop bags, and the fact that the final 10km contains "a challenging section." When ultra runners call something challenging, they mean something quite specific.
+
+Dave is at the registration desk. He looks at you differently here. Not with the cheerful optimism of the 5K marshals. He looks at you the way a man looks at someone boarding a ship in uncertain weather.
+
+"Vaseline?" he says, holding out a tub.
+
+"What for?" you ask.
+
+He gestures broadly at your entire body.
+
+You take the Vaseline.{DEALT}`,
+    choices: [
+      { text: '> Head to the start — you\'re as ready as you\'ll ever be', next: 'ultra_start', mod: { energy: -5 } },
+    ]
+  },
+  ultra_start: {
+    text: `The race starts at 6am. It is dark. It is cold. Your head torch illuminates approximately four metres of path ahead of you, which is both reassuring and existentially terrifying.
+
+You run with 200 others in silence for the first kilometre. Ultra runners are a serious people. There is no whooping. There is only the sound of feet on path, breath in dark air, and somewhere behind you, a man eating a sandwich.
+
+"Energy management," he says, when he notices you noticing.
+
+You nod. He offers you half. You take it. It is a fish paste sandwich. This is the best decision you will make all morning.`,
+    choices: [
+      { text: '> Run at a comfortable conversational pace', next: 'ultra_early_ok', mod: { energy: -5, snacks: 1, tiredness: +18 } },
+      { text: '> Establish a strong early pace — bank some time', next: 'ultra_early_hard', mod: { energy: -25 , tiredness: +12} },
+    ]
+  },
+  ultra_early_ok: {
+    text: `Kilometres 1–15 are, by ultra marathon standards, going well. You've eaten two gels, a cereal bar, and four Haribos. You've climbed two hills and forded a stream that was not on the map.
+
+At km 16, something changes.
+
+Not dramatically. Just a low, insistent rumbling from your midsection suggesting the gels — specifically, the third gel, the tropical one — have initiated a process that cannot be delayed indefinitely.
+
+You are on open moorland. There are no trees. There are no bushes. There is, however, a small depression in the ground about forty metres off the path.`,
+    choices: [
+      { text: '> Head for the depression. Nature calls.', next: 'ultra_bush_stop', mod: { dignity: -25, energy: +10 } },
+      { text: '> Hold it. Run faster. Aid station in 4km.', next: 'ultra_hold_it', mod: { energy: -15 } },
+    ]
+  },
+  ultra_early_hard: {
+    text: `You go hard. Too hard. By km 12 your legs are issuing formal complaints. By km 14, they've escalated to industrial action.
+
+A woman glides past running a completely sustainable pace. She smiles. You smile back. It is not a real smile.
+
+Also: the tropical gel at km 10 has made a decision about your gastrointestinal future, and the decision is: now.
+
+There are no trees. There are no bushes. There is a small depression in the ground about forty metres off the path.`,
+    choices: [
+      { text: '> Head for the depression. There is no alternative.', next: 'ultra_bush_stop', mod: { dignity: -30, energy: +5 } },
+      { text: '> Run. Run very fast. Aid station is 6km away.', next: 'ultra_hold_it', mod: { energy: -25 , tiredness: +12} },
+    ]
+  },
+  ultra_bush_stop: {
+    text: `You head off-path. You find the depression. It is shallow. More of a suggestion than an actual hiding place. Two runners glance over as you disappear behind what can only be described as "a very committed tussock of grass."
+
+What follows takes approximately three minutes and is between you, the moor, and whatever quiet god watches over people in this situation.
+
+You rejoin the path. A runner coming the other way gives you a knowing nod. You give one back. There is no shame between ultra runners on this point. Everyone understands.
+
+Later, on the race tracker your family is using, there will be a two-minute pause on the open moor. Your partner's text will simply say: "...?"
+
+You will reply: "Scenic stop."`,
+    choices: [
+      { text: '> Continue to the first aid station, lighter and wiser', next: 'ultra_aid1', mod: { energy: +15 } },
+    ]
+  },
+  ultra_hold_it: {
+    text: `You run. You run with a focus and urgency you have never previously achieved in your running career.
+
+You are, for approximately four kilometres, the fastest you have ever been. Your GPS later confirms a personal best for that segment — a statistic you will choose not to contextualise.
+
+You reach the aid station. There is a Portaloo. You occupy it immediately.
+
+A small queue forms outside. One person starts slow-clapping when you emerge. You choose to accept this as encouragement.`,
+    choices: [
+      { text: '> Accept the applause and continue', next: 'ultra_aid1', mod: { energy: +15, dignity: -15 } },
+    ]
+  },
+  ultra_aid1: {
+    text: `Aid Station 1, km 20. A table covered in food that, in any other context, would seem unremarkable.
+
+Right now, a tray of boiled baby potatoes with salt looks like the finest food in human history. There is also flat cola, orange slices, rice cakes, and some peanut butter that has seen better days.
+
+You eat. You eat more than you planned to.
+
+A man next to you is removing his shoe. His sock reveals a blister the size of a fifty-pence piece. He regards it with calm professional interest, applies some tape, puts his shoe back on, picks up a handful of potatoes, and continues running.
+
+This, you think, is a community.`,
+    choices: [
+      { text: '> Refill, eat, and head out — you\'re on schedule', next: 'ultra_mid', mod: { energy: +20, snacks: 2, tiredness: +15 }, perk: true },
+      { text: '> Sit for a moment — just five minutes', next: 'ultra_aid1_sit', mod: { energy: +30, snacks: 2, dignity: -10 } },
+    ]
+  },
+  ultra_aid1_sit: {
+    text: `You sit. You eat a potato. You eat another potato.
+
+A volunteer brings you a cup of flat Coke. It is, in the context of an ultra marathon at kilometre 20, transcendent.
+
+"Don't sit too long," says the volunteer gently. "People stiffen up."
+
+She is right. You stand. Your legs have, in five minutes of sitting, completely forgotten what they are for. You shuffle out like a man who has recently remembered that standing is a skill.
+
+After 200 metres, your legs remember. You run. Sort of. Enough.`,
+    choices: [
+      { text: '> Head into the mid-section of the course', next: 'ultra_mid', mod: { energy: +5, tiredness: +15 }, perk: true },
+    ]
+  },
+  ultra_mid: {
+    text: `Kilometres 25–35. The long middle. The part no one photographs.
+
+What the world offers today:
+— A hailstorm that lasts eleven minutes then stops entirely, as if it never happened
+— A stile so old it gives when you step on it and deposits you sideways into a hedge (you find a thorn in your thigh at km 31 and remove it while running)
+— Chafing. A specific, personal, increasingly urgent chafing situation. You apply Vaseline at a water station while a dog watches you with what appears to be genuine concern.
+— A man who has been running since km 1 at an impossibly slow pace who is, somehow, ahead of you
+
+At km 35, the sun comes out.`,
+    choices: [
+      { text: '> Press on — the aid station is close', next: 'ultra_aid2', mod: { energy: -15, snacks: 1 }, perk: true },
+      { text: '> Eat something and enjoy the brief sunshine', next: 'ultra_aid2', mod: { energy: -5, snacks: 1, dignity: +10 }, perk: true },
+      { text: '> Admit it: today, the legs just aren\'t there', next: 'dnf_not_your_day', cond: s => s.enthusiasm <= 45 && s.tiredness >= 35 },
+    ]
+  },
+  ultra_aid2: {
+    text: `Aid Station 2, km 37. You have 13 kilometres left.
+
+The volunteers here are quieter. More serious. They hand you things without asking because they have learned to read what people need at hour seven.
+
+You look at your feet. Your left big toenail has turned completely black. This happened somewhere around km 28 without fanfare. It is making its position known.
+
+"How are the feet?" asks a volunteer.
+
+"One's making a bid for freedom," you say.
+
+She nods. This is apparently normal.
+
+Then, around km 40, the mild hallucinations begin. A runner ahead of you who isn't there. A signpost that appears to say "This way, you absolute hero." You blink. It says "Checkpoint 3."
+
+Close enough.`,
+    choices: [
+      { text: '> Eat everything, tape the toenail, head out', next: 'ultra_final', mod: { energy: +25, snacks: 2 } },
+      { text: '> Consider, for one honest moment, dropping out', next: 'ultra_dnf_temptation', mod: { energy: +10 } },
+      { text: '> Linger over the soup — you have loads of time (do you?)', next: 'dnf_cutoff', mod: { energy: +10, snacks: 1 } },
+    ]
+  },
+  ultra_dnf_temptation: {
+    text: `You consider it. Properly. Honestly.
+
+There is a minibus here. It will take you to the finish. It is warm. There are sandwiches in there — real sandwiches, not gel-based approximations of food.
+
+A runner next to you, a woman with a grazed elbow and an expression of serene determination, looks at the minibus too.
+
+"I think about it every time," she says.
+
+"Do you ever get in?" you ask.
+
+"No," she says. "But I always think about it." She picks up her pack and heads back out.
+
+You pick up your pack and follow her.`,
+    choices: [
+      { text: '> Back out on the course — you didn\'t come here for sandwiches', next: 'ultra_final', mod: { energy: +20, snacks: 2, dignity: +20 } },
+    ]
+  },
+  ultra_final: {
+    text: `Thirteen kilometres left. Your body is doing something complex and biological that you have decided to simply accept and not investigate too closely.
+
+The "challenging section" begins at km 43. It is a steep, rocky descent into a valley, followed immediately by a steep climb out of it. On the map it looks like a tick. In person it looks like a decision made by someone who has never run fifty kilometres.
+
+Your toenail sends a formal notice of intent to depart. You acknowledge receipt and continue.
+
+At the top of the climb, you can see the finish.
+
+It is far away. But it is there.`,
+    choices: [
+      { text: '> Run what you can, walk what you must, finish', next: 'ultra_finish', mod: { energy: -20 , tiredness: +12} },
+    ]
+  },
+  ultra_finish: {
+    text: `You cross the finish line at some point in the afternoon. The exact time will matter less than you thought it would.
+
+There is a crowd. Not a big one, but a real one. People who wait at ultra finish lines know what a finish means. They cheer. They mean it.
+
+Someone puts a medal around your neck. It is heavy — appropriately so.
+
+A volunteer brings you a bowl of soup. A chair appears. You sit.
+
+Your toenail, somewhere in your shoe, has made its final decision. You'll deal with it later.
+
+Dave is here. He looks at you for a long moment.
+
+"Same time next year?" he says.
+
+You are in a chair eating soup with a black toenail and a two-minute GPS pause you're hoping your partner has forgotten about.
+
+"Yeah," you say. "Probably yeah."`,
+    choices: [{ text: '> See your result', next: 'end_great' }]
+  },
+
+  /* ====== DEAD ENDS (DNF) ======
+     Terminal scenes. No medal. The narrator remains unbothered. */
+
+  /* No barcode — the purest parkrun tragedy. You finished. It doesn't count. */
+  dnf_no_barcode: {
+    dnf: 'No Barcode, No Time',
+    text: `It is on the kitchen table.
+
+You can picture it exactly. You printed it last night. You put it on the table so you wouldn't forget it. You then forgot it, which is, if anything, a more complete failure than never printing it at all.
+
+You explain this to the volunteer at the scanning table. You explain it well. You explain it with feeling. You mention that you remember your athlete number, that you could write it down, that surely, in this one case—
+
+"No barcode, no time," she says. Not unkindly. The way one might announce the tide.
+
+"But I ran it," you say. "I actually ran it. I have the token. Position 47."
+
+"No exception," she says.
+
+And here is the thing that nobody warns you about. You did run it. Your legs know. Your lungs know. The hill knows. But the database — the cold, immortal, unforgiving parkrun database — will never know. There will be no text. No PB confirmation. No little entry in your run history. As far as the official record of the universe is concerned, this morning did not happen.
+
+You ran a perfectly good 5k for absolutely no credit whatsoever. Somewhere, your finish token is being sorted back into numerical order by a man named Geoff, oblivious to the human cost.
+
+You go to the café. You eat the bacon roll. It tastes of ash and unrecorded effort.
+
+#DFYB, the regulars say. Don't Forget Your Barcode. You will never forget again. You will, in fact, become slightly evangelical about it. You will mention it to people who did not ask.`,
+    choices: [{ text: '> Print nine copies of your barcode the moment you get home', next: 'end_dnf' }]
+  },
+
+  /* The Gel Incident — full Radcliffe, white shorts */
+  dnf_white_shorts: {
+    dnf: 'The Gel Incident',
+    text: `It is worth pausing here to consider the energy gel.
+
+The energy gel is a 40-gram sachet of concentrated sugar engineered to be consumed mid-run by people whose digestive systems are already deeply unhappy about everything. It is, in essence, a small foil packet of consequences.
+
+You take the gel at mile 16. It is, the label promises, "Salted Caramel." It is not salted caramel. It is a flavour known only to chemists and the deeply unfortunate.
+
+For four minutes, nothing happens. This is the cruellest part. Hope is permitted to flourish.
+
+Then your gut, which has been keeping notes, calls the meeting to order.
+
+In 2005, the marathon world watched a much faster and more famous runner make peace with a kerb on live television. You are not on live television. There is, however, a man with a phone. And — you will reflect on this for a very long time — you have chosen to run today in white shorts.
+
+White. Shorts.
+
+There is no Portaloo. There is no hedge. There is only a county road, a low stone wall, and a growing certainty.
+
+Some moments define a runner. This is one of them. It is not the good kind.
+
+You do not finish the race. The race, in a sense, finishes you.
+
+You will buy black shorts. You will buy several pairs of black shorts. You will never speak of why.`,
+    choices: [{ text: '> Limp away from the scene of the incident', next: 'end_dnf' }]
+  },
+
+  /* Just Not Your Day — the existential DNF */
+  dnf_not_your_day: {
+    dnf: 'Just Not Your Day',
+    text: `There is a thing that happens to runners that no training plan prepares them for, no coach can fix, and no gel can resolve.
+
+It is simply not your day.
+
+Nothing is wrong, exactly. Your legs work. Your lungs work. The weather is fine. The course is fine. You are, by every measurable standard, fine. And yet every step feels like wading through a substance slightly thicker than air and slightly thinner than regret.
+
+You cannot explain it. You will try to explain it. For weeks. You will explain it to your partner, who will be supportive, and then to a colleague, who did not ask, and eventually to a man at a bus stop who simply wanted to know the time.
+
+You step off the course at the 30km mark. A marshal offers you a foil blanket and a look of genuine, uncomplicated kindness. This somehow makes it worse.
+
+Here is the thing nobody tells you. The DNF will not hurt today. Today you'll feel mostly relief. The hurt arrives later — at 2am in November, unbidden, while you are doing nothing in particular. It will visit you for months. Possibly years. You will replay it. You will wonder. You will, on at least one occasion, mutter "I should have just kept going" at a fridge.
+
+Congratulations. You now possess the one thing that separates a person who runs from a real runner: a race you can never let go of.
+
+Welcome. We've been expecting you.`,
+    choices: [{ text: '> Begin the long process of not getting over it', next: 'end_dnf' }]
+  },
+
+  /* The Injury — sudden, undignified, structural */
+  dnf_injury: {
+    dnf: 'The Injury',
+    text: `The human body contains roughly 600 muscles, 206 bones, and an unlimited capacity to betray you at the precise moment you have committed to something publicly.
+
+It happens at km 22. You do not trip. You do not fall. You do nothing at all, which is somehow the most insulting part. You simply take a normal step onto a perfectly normal piece of ground, and something in your calf makes a sound.
+
+It is a small sound. A quiet, internal *pop*, like a champagne cork heard through a wall, or the noise the universe makes when it has decided.
+
+You stop. You stand on one leg in the middle of a field. A spectator asks if you're alright. You say "I think I'm fine," in the tone of a man who is not fine and has, on some level, always known he would end up here.
+
+You are not fine. You have done a thing to a tendon that will require six weeks, a physiotherapist named Sandra, and a number of exercises involving a resistance band that you will perform with diminishing commitment until you stop entirely.
+
+The medical team arrives in a buggy. You are driven to the finish you did not earn, past runners who are slower than you, waving at you with sympathy you find unbearable.
+
+Sandra will fix you. Sandra fixes everyone, eventually. But that is months away.
+
+For now, there is only the buggy, the field, and the long quiet ride of a man reconsidering his choices.`,
+    choices: [{ text: '> Accept the lift. There is no other option.', next: 'end_dnf' }]
+  },
+
+  /* The Wrong Turn — navigation as tragedy */
+  dnf_wrong_turn: {
+    dnf: 'The Wrong Turn',
+    text: `Dave warned you about the arrows. "Red arrows," he said. "Don't follow the blue ones. Those are for the dog walkers."
+
+You have, with total conviction and a clear conscience, followed the blue ones.
+
+You realise this somewhere around what you estimate to be km 14, when the path narrows, then narrows again, then becomes the kind of path that is really just an opinion held by some grass. There are no other runners. There are no marshals. There is a sheep, and the sheep regards you with the flat contempt of something that knows exactly where it is.
+
+You consult your phone. Your phone has 4% battery and a map that shows you as a small blue dot in the geographic centre of nowhere in particular.
+
+You are not lost, you tell yourself. You are simply experiencing the course in a more personal, exclusive way that the other runners are missing out on.
+
+Two hours later, you emerge — through a hedge, into a National Trust car park, 11km from the finish line and approximately a county away from your own car. A family eating sandwiches from a cool box watch you climb out of the foliage. Nobody offers you a sandwich. You understand. You would not offer you a sandwich either.
+
+You did not finish the race. You did, however, complete a longer and more difficult unofficial race that nobody will ever acknowledge. This is, in its own way, very much in the spirit of the sport.`,
+    choices: [{ text: '> Ring someone for a lift and begin explaining', next: 'end_dnf' }]
+  },
+
+  /* The Cut-off — defeated by arithmetic */
+  dnf_cutoff: {
+    dnf: 'The Cut-off',
+    text: `Every long race has a cut-off time. This is the time by which you must reach a given point, after which the organisers will gently but firmly stop letting you be in the race.
+
+The cut-off is not personal. The cut-off does not know you. The cut-off is simply a number, and numbers, famously, do not care about your inspiring journey or the fact that you have come a really long way already and only feel a bit sick.
+
+You reach Checkpoint 3 at 14:42. The cut-off was 14:40.
+
+Two minutes.
+
+Two minutes that you can, immediately and with surgical precision, account for: the Portaloo queue at km 12 (four minutes), the photograph you stopped for (ninety seconds), and the period at km 19 during which you stood completely still, staring at a tree, for reasons you will never satisfactorily explain.
+
+A volunteer with a clipboard and an expression of profound regret removes your timing chip. She is kind about it. Everyone is kind about it. The kindness is the worst part.
+
+You are given tea. You are given a biscuit. You are given a lift back in a minibus full of other people who were also defeated by arithmetic, and the minibus is silent in the specific way of a vehicle full of people each privately recalculating exactly where they lost their two minutes.
+
+You lost yours at the tree. You know you did. You will think about that tree forever.`,
+    choices: [{ text: '> Get on the minibus. Think about the tree.', next: 'end_dnf' }]
+  },
+
+  /* The Sensible Withdrawal — a DNF disguised as wisdom */
+  dnf_sensible: {
+    dnf: 'The Sensible Withdrawal',
+    text: `There is a school of thought that says the wise runner knows when to stop. That listening to your body is the mark of maturity. That there is no shame in withdrawing.
+
+This school of thought is run entirely by people who have withdrawn from races and need to feel okay about it.
+
+You join their number at km 26. Your knee has been negotiating for some time and has now moved to direct action. The sensible thing — the genuinely, defensibly sensible thing — is to stop.
+
+So you stop. You do the mature, correct, responsible thing.
+
+And it is the right call. It really is. You will not damage yourself further. You will run again. A doctor, if consulted, would nod approvingly.
+
+None of this will help at all.
+
+Because for every person who tells you that you "made the smart choice," a small voice located somewhere behind your sternum will reply, with total confidence and no supporting evidence whatsoever: *you could have finished.*
+
+You could not have finished. But the voice is not interested in facts. The voice has its own agenda. The voice will be with you for some time.
+
+You did the right thing. Enjoy that for the eight to ten seconds it lasts.`,
+    choices: [{ text: '> Make peace with it (you will not make peace with it)', next: 'end_dnf' }]
+  },
+
+  /* ====== ENDINGS ====== */
+  end_dnf: {
+    text: `RACE NOT COMPLETED — DNF.
+
+In running, DNF stands for "Did Not Finish." Among runners, it is also understood to stand for a number of other things, most of which are muttered.
+
+There is no medal today. There is a foil blanket, a sense of unfinished business, and an entry in a results database that will read, with brutal economy, "DNF" next to your name, forever, for anyone to see.
+
+But here is the secret the medals don't tell you: nobody becomes a real runner by finishing. You become a real runner the first time you don't. The finish is just a finish. The DNF is a relationship.
+
+You will be back. You know you will be back. That's the whole trap, beautifully sprung.{VERDICT}
+
+[ GAME OVER — but not really. Never really. ]`,
+    choices: [
+      { text: '> Sign up for another race immediately (this is a problem)', next: 'start', reset: true },
+      { text: '> Lie down for a while first', next: 'start', reset: true },
+    ]
+  },
+
+  end_great: {
+    text: `RACE COMPLETE — ULTRA MARATHON.
+
+You did something that most people, if told about it in advance, would describe as a bad idea. You did it anyway. You finished.
+
+Your final stats are below. The Dignity figure is a record of decisions made under duress, not a reflection of your character.
+
+Probably.{VERDICT}
+
+[ GAME COMPLETE — thanks for playing ]`,
+    choices: [{ text: '> Play again from the start', next: 'start', reset: true }]
+  },
+  end_good: {
+    text: `RACE COMPLETE.
+
+You did it. You actually did it.
+
+Your final stats are what they are. Some are good. Some are a record of decisions made under duress. All of them are yours.{VERDICT}
+
+[ GAME COMPLETE — thanks for playing ]`,
+    choices: [{ text: '> Play again from the start', next: 'start', reset: true }]
+  },
+  end_ok: {
+    text: `RACE COMPLETE.
+
+You crossed the line. That's the whole thing. That's what the medal is for.
+
+You sit in the boot of your car for fifteen minutes doing nothing. It is, improbably, wonderful.{VERDICT}
+
+[ GAME COMPLETE — thanks for playing ]`,
+    choices: [{ text: '> Play again from the start', next: 'start', reset: true }]
+  }
+};
+
+/* ====== RANDOM POSITIVE MOMENTS (PERKS) ======
+   Little hits of joy. Rolled at random from a per-race pool when a choice
+   is flagged {perk:true}. Each perk's button continues to the originally
+   intended destination, stashed in pendingNext. */
+
+const PERKS = {
+  'Parkrun': ['perk_pr_dog', 'perk_pr_clap', 'perk_pr_pb', 'perk_sign_generic'],
+  'Marathon': ['perk_sign_power', 'perk_kid_haribo', 'perk_sign_motivational', 'perk_sign_underwear', 'perk_band'],
+  'Trail Run': ['perk_trail_view', 'perk_trail_marshal', 'perk_kid_haribo', 'perk_trail_summit'],
+  'Ultra Marathon': ['perk_ultra_potato', 'perk_ultra_theme', 'perk_ultra_name', 'perk_trail_view'],
+};
+let pendingNext = null;
+
+const perkScenes = {
+  /* --- shared / crowd --- */
+  perk_sign_generic: {
+    name: 'The Power-Up Sign',
+    text: `A spectator is holding a sign. It reads: "TAP HERE FOR A POWER-UP," with an arrow pointing at a hand-drawn button.
+
+You are tired enough to believe in magic. You reach out, mid-stride, and tap the cardboard.
+
+Nothing happens. Obviously nothing happens. It is a piece of cardboard.
+
+And yet — and this is the genuinely stupid part — something does happen. You feel about 4% better. The placebo is real. The cardboard works. You will never admit this to anyone.`,
+    choices: [{ text: '> Continue, mysteriously powered up', next: '__continue__', mod: { energy: +8, dignity: +5 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_sign_power: {
+    name: 'Worst Parade Ever',
+    text: `A sign at the roadside, held by a man who is clearly enjoying his Saturday far more than you are: "I TRAINED FOR MONTHS TO HOLD THIS SIGN."
+
+A few metres on, a child's wobbly handwriting: "WORST PARADE EVER."
+
+You laugh — an actual laugh, the first in some miles. It costs you nothing and the smile it generates is enough to temporarily numb the pain. You file both signs away to repeat, badly, to a colleague on Monday who did not ask and will not care.`,
+    choices: [{ text: '> Carry the laugh down the road with you', next: '__continue__', mod: { energy: +6, dignity: +5 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_sign_motivational: {
+    name: '"Motivational Sign"',
+    text: `Amid a sea of earnest, heartfelt signs — "YOU CAN DO IT," "PAIN IS TEMPORARY," "WE BELIEVE IN YOU" — one person holds a plain white board, in flat black capitals, that simply reads:
+
+"MOTIVATIONAL SIGN."
+
+That's it. That's the whole sign. It is so aggressively boring that it loops all the way back round to being the funniest thing you have ever seen. You are still thinking about it three miles later, which was, you suspect, precisely the point.`,
+    choices: [{ text: '> Press on, quietly delighted', next: '__continue__', mod: { energy: +6, dignity: +6 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_sign_underwear: {
+    name: 'The Underwear Sign',
+    text: `A sign, held aloft by someone with no shame whatsoever: "SMILE IF YOU'RE NOT WEARING ANY UNDERWEAR."
+
+You are wearing underwear. You smile anyway, partly at the sign and partly at the small cluster of runners ahead of you who also smiled, thereby revealing nothing and everything simultaneously.
+
+For one brief, ridiculous moment, several total strangers share a secret that isn't even true. This is, you decide, what community looks like.`,
+    choices: [{ text: '> Run on, smiling, fully clothed', next: '__continue__', mod: { energy: +5, dignity: +5 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_kid_haribo: {
+    name: 'The Haribo Child',
+    text: `A small child stands at the roadside with a margarine tub of Haribo, offering high-fives and individual sweets to passing runners.
+
+He has, without question, not washed his hands. He has, without question, been rooting around in that tub all morning, feeding his own considerable sugar habit. The impending stomach bug is not a risk; it is a certainty with a timetable.
+
+None of this matters. You take a slightly tacky Tangfastic from his sticky hand, slap the high-five, and in that instant your faith in humanity — and, more urgently, your blood glucose — is fully restored. Worth it. Entirely worth it. You'll deal with the consequences in roughly thirty-six hours.`,
+    choices: [{ text: '> Accept the sugar and the risk as one', next: '__continue__', mod: { energy: +12, snacks: 1, dignity: +5 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_band: {
+    name: 'The Terrible Band',
+    text: `Round a corner, entirely unannounced, a four-piece band is playing on someone's front lawn. They are not good. The drummer is enthusiastic in a way that suggests he is the reason they are not good.
+
+But they are loud, and they are here, and they are playing at you, specifically, at the exact moment your legs were drafting their letter of resignation.
+
+You give the drummer a thumbs up. He loses the beat entirely in his excitement. The song falls apart. Everyone is delighted. You run on, restored by amateur percussion.`,
+    choices: [{ text: '> Carry on, powered by a bad drummer', next: '__continue__', mod: { energy: +8, dignity: +4 , enthusiasm: +8, tiredness: -4} }]
+  },
+
+  /* --- parkrun --- */
+  perk_pr_dog: {
+    name: 'The Joyful Spaniel',
+    text: `A dog — a spaniel, on a short lead held by a serious-looking runner — falls into step beside you for a few hundred metres. It looks up at you with the pure, uncomplicated joy of an animal that does not know what a personal best is and would not care if it did.
+
+For a moment you run at the dog's pace, which is to say, the correct pace. The dog is having the best morning of its life. Some of it rubs off. You'd forgotten running could just be this: a being, moving, outdoors, pleased about it.`,
+    choices: [{ text: '> Match the spaniel\'s unbothered joy for a while', next: '__continue__', mod: { energy: +8, dignity: +6 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_pr_clap: {
+    name: 'The Lonely-Corner Marshal',
+    text: `You pass a marshal at the far corner — the lonely corner, the one nobody volunteers for, the one where the wind comes in sideways. She has been standing here since 8:30 in a hi-vis tabard, and she claps for you, specifically, and shouts "looking strong!" as though she means it, because she does.
+
+She does not know you. She will never see you again. She gave up her Saturday morning to stand in a cold park and applaud strangers, and somehow that small, unreasonable kindness lands square in your chest and pushes you up the path.`,
+    choices: [{ text: '> Thank her, and mean it, and run on lifted', next: '__continue__', mod: { energy: +9, dignity: +6 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_pr_pb: {
+    name: 'The Surprise PB',
+    text: `You glance at your watch. The numbers do not make sense. The numbers are good. The numbers are, in fact, suspiciously good — you are on for a personal best, here, on an ordinary Saturday, in a park, having had toast for breakfast and roughly four hours' sleep.
+
+There is no logic to it. The day you feel terrible is the day the legs decide to deliver. You stop questioning it. You just run, lightly, on the sudden giddy fuel of a PB that has appeared out of nowhere like a tenner in an old coat.`,
+    choices: [{ text: '> Ride the unexpected PB energy', next: '__continue__', mod: { energy: +10, dignity: +8 , enthusiasm: +8, tiredness: -4} }]
+  },
+
+  /* --- trail --- */
+  perk_trail_view: {
+    name: 'The View',
+    text: `You crest the climb and the land simply opens up in front of you.
+
+It is beautiful. Breathtaking — and not in the sense your lungs have meant all morning, emptied of oxygen by the ascent that delivered you here. This is the other kind. Valleys folding into mist, light doing something theatrical on a distant hill, the whole indifferent gorgeous sweep of it.
+
+This is the reason. The reason you do this, the reason you train, the reason you took a dump in a bush at the bottom of the last valley. To stand here, briefly, in nature in all its finery, and feel something crack open in your chest.
+
+You soak it in. You also, being honest, wonder whether there's an easier way to experience this that doesn't involve putting your entire body through hell. There probably is. You'll never take it.`,
+    choices: [{ text: '> Take one more look, then run on, refilled', next: '__continue__', mod: { energy: +12, dignity: +10 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_trail_marshal: {
+    name: 'The Greatest Jelly Baby',
+    text: `On a remote, exposed section where no sane spectator would stand, there is, improbably, a marshal. He has a camping chair, a flask, a clipboard, and an expression of total contentment.
+
+"Lovely day for it," he says, gesturing at the sideways drizzle.
+
+He offers you a jelly baby from a bag in his coat pocket. It is the single best jelly baby in recorded human history. You don't know his name. You will think about this jelly baby for weeks.`,
+    choices: [{ text: '> Eat the greatest jelly baby ever made', next: '__continue__', mod: { energy: +9, snacks: 1, dignity: +4 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_trail_summit: {
+    name: 'The Ridge Nod',
+    text: `Another runner, coming the other way on an out-and-back, catches your eye as you pass on the ridge. Neither of you has the breath to speak. He gives you a nod and a thumbs up — the universal trail greeting, meaning roughly "yes, this is hard, yes, we are both idiots, yes, isn't it wonderful."
+
+You return it. Two strangers, briefly united by altitude and bad decisions. You feel, absurdly, like you belong to something.`,
+    choices: [{ text: '> Nod back and press on, part of the tribe', next: '__continue__', mod: { energy: +8, dignity: +6 , enthusiasm: +8, tiredness: -4} }]
+  },
+
+  /* --- ultra --- */
+  perk_ultra_potato: {
+    name: 'The Sacred Potatoes',
+    text: `The aid station has salted boiled potatoes. In any other context — a dinner party, a Tuesday — a bowl of plain salted potato would be an act of culinary surrender.
+
+Here, at this distance, with this much depletion, it is transcendent. The salt hits like a religious experience. The starch is a warm hand on the shoulder. You eat three. You consider a fourth. A volunteer watches you with the knowing fondness of someone who has seen the potatoes save many lives.
+
+There is also watermelon, and the watermelon tastes, genuinely, like pure joy with the seeds taken out.`,
+    choices: [{ text: '> Leave the table a new person', next: '__continue__', mod: { energy: +15, snacks: 2, dignity: +5 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_ultra_theme: {
+    name: 'The Pirate Burger',
+    text: `You stagger into the next aid station to discover it has, for reasons known only to the volunteers, a full pirate theme. There is bunting. There is an inflatable palm tree. The captain is wearing a tricorn hat and a coconut bra and is frying something that smells like salvation.
+
+"AHOY," he bellows, and presses a small burger into your hands.
+
+You are seventy kilometres into questioning every decision that led you here, and a man dressed as a pirate has just handed you a burger in a forest at night. You could weep. You might, a little. It's hard to tell out here what's sweat.`,
+    choices: [{ text: '> Accept the pirate\'s burger as a gift from the gods', next: '__continue__', mod: { energy: +14, snacks: 2, dignity: +6 , enthusiasm: +8, tiredness: -4} }]
+  },
+  perk_ultra_name: {
+    name: 'A Stranger Asks Your Name',
+    text: `A runner draws alongside — older, white-haired, moving with the unhurried economy of someone who has done this many more times than you. He says nothing for a while. Just runs.
+
+Then, before he eases ahead, he glances over his shoulder and asks your name.
+
+You tell him. "Good running, " he says, using it, and is gone up the trail.
+
+It is nothing. It is a stranger asking your name on a hill. But out here, in the long lonely middle, being briefly known by another human being is worth more than any gel. You run the next mile taller.`,
+    choices: [{ text: '> Carry your own name a little more proudly', next: '__continue__', mod: { energy: +11, dignity: +10 , enthusiasm: +8, tiredness: -4} }]
+  },
+};
+Object.assign(scenes, perkScenes);
+
+let seenPerks = new Set(); // resets with each race
+
+function rollPerk(race) {
+  const pool = (PERKS[race] || []).filter(p => !seenPerks.has(p));
+  const usable = pool.length ? pool : (PERKS[race] || []);
+  if (!usable.length) return null;
+  const pick = usable[Math.floor(Math.random() * usable.length)];
+  seenPerks.add(pick);
+  return pick;
+}
+
+/* ====== ENGINE ====== */
+function applyMod(mod) {
+  if (!mod) return;
+  for (const [k, v] of Object.entries(mod)) {
+    if (k in state) state[k] = Math.max(0, Math.min(k === 'snacks' ? 99 : 100, state[k] + v));
+  }
+}
+
+function updateStats() {
+  const hasStarted = state.race !== '';
+  document.getElementById('stats').style.display = hasStarted ? 'flex' : 'none';
+  if (hasStarted) {
+    document.getElementById('s-enthusiasm').textContent = band(state.enthusiasm, ENTHUSIASM_WORDS);
+    document.getElementById('s-fitness').textContent = band(state.fitness, FITNESS_WORDS);
+    document.getElementById('s-tiredness').textContent = band(state.tiredness, TIREDNESS_WORDS);
+    document.getElementById('s-energy').textContent = state.energy;
+    document.getElementById('s-dignity').textContent = state.dignity;
+    document.getElementById('s-snacks').textContent = state.snacks;
+    document.getElementById('s-race').textContent = state.race;
+  }
+}
+
+function renderCabinet() {
+  const cab = document.getElementById('dnf-cabinet');
+  if (collected.size === 0) { cab.style.display = 'none'; return; }
+  cab.style.display = 'block';
+  const items = ALL_DNFS.map(name => {
+    const got = collected.has(name);
+    return `<li class="${got ? 'got' : 'missing'}">${got ? name : '???'}</li>`;
+  }).join('');
+  const complete = collected.size === ALL_DNFS.length
+    ? `<div class="cab-complete">Every one. You have failed in every available style, including the one where you simply forgot a piece of paper. This is, paradoxically, a complete set. Frame it.</div>`
+    : '';
+  cab.innerHTML =
+    `<div class="cab-title">Ways It Has Gone Wrong — ${collected.size}/${ALL_DNFS.length}</div>` +
+    `<ul>${items}</ul>` + complete;
+}
+
+function renderPerkCabinet() {
+  const cab = document.getElementById('perk-cabinet');
+  if (collectedPerks.size === 0) { cab.style.display = 'none'; return; }
+  cab.style.display = 'block';
+  const groupsHtml = PERK_GROUPS.map(g => {
+    const lis = g.ids.map(id => {
+      const got = collectedPerks.has(id);
+      const label = got ? (scenes[id] && scenes[id].name ? scenes[id].name : id) : '???';
+      return `<li class="${got ? 'got' : 'missing'}">${label}</li>`;
+    }).join('');
+    return `<div class="cab-group">${g.group}</div><ul>${lis}</ul>`;
+  }).join('');
+  const complete = collectedPerks.size === TOTAL_PERKS
+    ? `<div class="cab-complete">All of them. Every small mercy the course had to offer, collected. The signs, the sweets, the views, the strangers. This — not the medals, not the times — is the actual reason. You knew that already. It's nice to see it written down.</div>`
+    : '';
+  cab.innerHTML =
+    `<div class="cab-title">Reasons It Was Worth It — ${collectedPerks.size}/${TOTAL_PERKS}</div>` +
+    groupsHtml + complete;
+}
+
+
+function typeText(text, el, cb) {
+  el.textContent = '';
+  let i = 0;
+  function step() {
+    if (i < text.length) {
+      el.textContent += text[i++];
+      setTimeout(step, 16);
+    } else { if (cb) cb(); }
+  }
+  step();
+}
+
+function showScene(sceneId) {
+  const scene = scenes[sceneId];
+  if (!scene) return;
+  if (scene.dnf) collected.add(scene.dnf);
+  if (scene.name && scenes[sceneId].choices.some(c => c.next === '__continue__')) collectedPerks.add(sceneId);
+  renderCabinet();
+  renderPerkCabinet();
+  const out = document.getElementById('output');
+  const choicesEl = document.getElementById('choices');
+  const narratorEl = document.getElementById('narrator');
+  choicesEl.innerHTML = '';
+  narratorEl.style.display = 'none';
+  narratorEl.textContent = '';
+  turnCount++;
+  const aside = narratorAside(sceneId);
+  const sceneText = scene.text
+    .replace('{DEALT}', () => runnerDealtLine())
+    .replace('{VERDICT}', () => raceVerdict(sceneId === 'end_dnf'));
+  typeText(sceneText, out, () => {
+    if (aside) { narratorEl.textContent = aside; narratorEl.style.display = 'block'; }
+    scene.choices
+      .filter(c => !c.cond || c.cond(state))
+      .forEach(c => {
+      const btn = document.createElement('button');
+      btn.textContent = c.text;
+      btn.onclick = () => {
+        if (c.reset) {
+          state.energy = 100; state.dignity = 100; state.snacks = 0; state.race = '';
+          state.enthusiasm = 50; state.fitness = 50; state.tiredness = 0;
+          state.startEnthusiasm = 50; state.startFitness = 50;
+          seenPerks = new Set();
+        }
+        if (c.set) { Object.assign(state, c.set); seenPerks = new Set(); if (c.set.race) { dealRunner(); narratorLied = false; } }
+        applyMod(c.mod);
+        updateStats();
+
+        // Resolve a perk's continue button
+        let dest = c.next;
+        if (dest === '__continue__') dest = pendingNext || 'start';
+
+        // If this choice triggers a random positive moment, detour through it
+        if (c.perk) {
+          const perkId = rollPerk(state.race);
+          if (perkId) { pendingNext = dest; showScene(perkId); return; }
+        }
+
+        showScene(dest);
+      };
+      choicesEl.appendChild(btn);
+    });
+  });
+  out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+showScene('start');
+</script>
+</body>
+</html>
